@@ -1,54 +1,94 @@
 import { useEffect, useState, type MouseEvent } from 'react'
-import { fetchCatalogPage, type CatalogPage } from './api/tvmaze'
+import { fetchCatalogPage, fetchSearchPage, MAX_QUERY_LENGTH, type CatalogPage } from './api/tvmaze'
 import { ErrorMessage } from './components/ErrorMessage'
 import { LoadingIndicator } from './components/LoadingIndicator'
 import { Pagination } from './components/Pagination'
+import { SearchForm } from './components/SearchForm'
 import { ShowCard } from './components/ShowCard'
 
 type Result = { kind: 'error'; error: unknown } | CatalogPage
 
-function readPageFromUrl(): number {
-  const value = new URLSearchParams(window.location.search).get('page') ?? ''
+// TVmaze often answers a search in under 100 ms, too fast to notice the loading indicator.
+const MIN_SEARCH_LOADING_MS = 500
+
+/** An empty `query` means the plain catalog. */
+interface View {
+  query: string
+  page: number
+}
+
+function readViewFromUrl(): View {
+  const params = new URLSearchParams(window.location.search)
+  const value = params.get('page') ?? ''
   const page = Number(value)
-  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(page) ? page : 1
+  return {
+    query: (params.get('q') ?? '').trim().slice(0, MAX_QUERY_LENGTH),
+    page: /^[1-9]\d*$/.test(value) && Number.isSafeInteger(page) ? page : 1,
+  }
+}
+
+function viewToUrl({ query, page }: View): string {
+  return query === '' ? `?page=${page}` : `?${new URLSearchParams({ q: query, page: String(page) })}`
 }
 
 export function App() {
-  const [page, setPage] = useState(readPageFromUrl)
+  const [{ query, page }, setView] = useState(readViewFromUrl)
+  const [searchText, setSearchText] = useState(query)
   const [attempt, setAttempt] = useState(0)
-  const [loaded, setLoaded] = useState<{ page: number; attempt: number; result: Result } | null>(null)
+  const [loaded, setLoaded] = useState<(View & { attempt: number; result: Result }) | null>(null)
 
-  // Ignore a result that belongs to another page or to an attempt before "Try again".
-  const result = loaded?.page === page && loaded.attempt === attempt ? loaded.result : null
+  // Ignore a result that belongs to another search or page, or to an earlier attempt.
+  const result =
+    loaded?.query === query && loaded.page === page && loaded.attempt === attempt ? loaded.result : null
+  const noMatches = query !== '' && result?.kind === 'shows' && result.shows.length === 0
+  // While a page loads, "Next" stays enabled to keep keyboard focus. The first page of a search
+  // is the exception: it is usually the only one.
+  const hasNext = result?.kind === 'shows' ? result.hasNext : result?.kind !== 'end' && (query === '' || page > 1)
 
   useEffect(() => {
-    const onPopState = () => setPage(readPageFromUrl())
+    const onPopState = () => {
+      const view = readViewFromUrl()
+      setView(view)
+      setSearchText(view.query)
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
-    const finish = (result: Result) => {
-      if (!controller.signal.aborted) setLoaded({ page, attempt, result })
+    const minimumLoading =
+      query === '' ? null : new Promise((resolve) => setTimeout(resolve, MIN_SEARCH_LOADING_MS))
+    const finish = async (result: Result) => {
+      await minimumLoading
+      if (!controller.signal.aborted) setLoaded({ query, page, attempt, result })
     }
-    fetchCatalogPage(page, controller.signal).then(finish, (error: unknown) => finish({ kind: 'error', error }))
+    const request =
+      query === '' ? fetchCatalogPage(page, controller.signal) : fetchSearchPage(query, page, controller.signal)
+    request.then(finish, (error: unknown) => finish({ kind: 'error', error }))
     return () => controller.abort()
-  }, [page, attempt])
+  }, [query, page, attempt])
 
-  function goToPage(next: number) {
-    if (next !== page) {
-      window.history.pushState(null, '', `?page=${next}`)
-      setPage(next)
+  function goTo(next: View) {
+    if (next.query !== query || next.page !== page) {
+      window.history.pushState(null, '', viewToUrl(next))
+      setView(next)
     }
+    setSearchText(next.query)
     window.scrollTo(0, 0)
+  }
+
+  function search(nextQuery: string) {
+    goTo({ query: nextQuery, page: 1 })
+    // Repeating the same search, for example after an error, sends the request again.
+    setAttempt((value) => value + 1)
   }
 
   function onTitleClick(event: MouseEvent) {
     // Let the browser handle clicks that open a new tab or window.
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    goToPage(1)
+    goTo({ query: '', page: 1 })
   }
 
   return (
@@ -62,17 +102,27 @@ export function App() {
           </h1>
         </header>
         <main>
-          {result ? (
+          <SearchForm
+            text={searchText}
+            onTextChange={setSearchText}
+            onSearch={search}
+            onClear={() => goTo({ query: '', page: 1 })}
+          />
+          {noMatches ? (
+            <p role="status" className="py-24 text-center break-words text-slate-700">
+              No shows found for “{query}”
+            </p>
+          ) : result ? (
             <CatalogContent
               result={result}
               onRetry={() => setAttempt((value) => value + 1)}
-              onBackToFirstPage={() => goToPage(1)}
+              onBackToFirstPage={() => goTo({ query, page: 1 })}
             />
           ) : (
             <LoadingIndicator />
           )}
           {/* Stays mounted across page changes, so the buttons keep keyboard focus. */}
-          <Pagination page={page} hasNext={result?.kind !== 'end'} onChange={goToPage} />
+          {!noMatches && <Pagination page={page} hasNext={hasNext} onChange={(next) => goTo({ query, page: next })} />}
         </main>
         <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-sm text-slate-600">
           Data from{' '}
