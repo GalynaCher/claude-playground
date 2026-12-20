@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
     <title>TV Show Catalog</title>
+    <script>
+      // Runs before the first paint, so a saved dark theme does not flash white.
+      // ThemeToggle.tsx writes the same key.
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
+      } catch {
+        // Storage is blocked: the page stays light.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

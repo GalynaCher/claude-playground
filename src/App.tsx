@@ -5,6 +5,7 @@ import { LoadingIndicator } from './components/LoadingIndicator'
 import { Pagination } from './components/Pagination'
 import { SearchForm } from './components/SearchForm'
 import { ShowCard } from './components/ShowCard'
+import { ThemeToggle } from './components/ThemeToggle'
 
 type Result = { kind: 'error'; error: unknown } | CatalogPage
 
@@ -92,14 +93,15 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <div className="mx-auto max-w-6xl px-4 py-8">
-        <header className="mb-6">
-          <h1 className="text-3xl font-bold text-slate-900">
-            <a href="?page=1" onClick={onTitleClick} className="hover:text-slate-600">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100">
+            <a href="?page=1" onClick={onTitleClick} className="hover:text-slate-600 dark:hover:text-slate-300">
               TV Show Catalog
             </a>
           </h1>
+          <ThemeToggle />
         </header>
         <main>
           <SearchForm
@@ -109,7 +111,7 @@ export function App() {
             onClear={() => goTo({ query: '', page: 1 })}
           />
           {noMatches ? (
-            <p role="status" className="py-24 text-center break-words text-slate-700">
+            <p role="status" className="py-24 text-center break-words text-slate-700 dark:text-slate-300">
               No shows found for “{query}”
             </p>
           ) : result ? (
@@ -124,9 +126,9 @@ export function App() {
           {/* Stays mounted across page changes, so the buttons keep keyboard focus. */}
           {!noMatches && <Pagination page={page} hasNext={hasNext} onChange={(next) => goTo({ query, page: next })} />}
         </main>
-        <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-sm text-slate-600">
+        <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
           Data from{' '}
-          <a href="https://www.tvmaze.com" className="underline hover:text-slate-900">
+          <a href="https://www.tvmaze.com" className="underline hover:text-slate-900 dark:hover:text-slate-100">
             TVmaze
           </a>
         </footer>
@@ -146,9 +148,9 @@ function CatalogContent({ result, onRetry, onBackToFirstPage }: CatalogContentPr
 
   if (result.kind === 'end') {
     return (
-      <div className="flex flex-col items-center gap-4 py-24 text-slate-700">
+      <div className="flex flex-col items-center gap-4 py-24 text-slate-700 dark:text-slate-300">
         <p>No more shows</p>
-        <button type="button" onClick={onBackToFirstPage} className="underline hover:text-slate-900">
+        <button type="button" onClick={onBackToFirstPage} className="underline hover:text-slate-900 dark:hover:text-slate-100">
           Back to first page
         </button>
       </div>
@@ -156,7 +158,7 @@ function CatalogContent({ result, onRetry, onBackToFirstPage }: CatalogContentPr
   }
 
   if (result.shows.length === 0) {
-    return <p className="py-24 text-center text-slate-700">No shows on this page</p>
+    return <p className="py-24 text-center text-slate-700 dark:text-slate-300">No shows on this page</p>
   }
 
   return (
