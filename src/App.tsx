@@ -1,16 +1,15 @@
-import { useEffect, useState, type MouseEvent } from 'react'
-import { fetchCatalogPage, fetchSearchPage, MAX_QUERY_LENGTH, type CatalogPage } from './api/tvmaze'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { fetchCatalogPage, fetchSearchPage, MAX_QUERY_LENGTH, type CatalogPage, type Show } from './api/tvmaze'
 import { ErrorMessage } from './components/ErrorMessage'
 import { LoadingIndicator } from './components/LoadingIndicator'
 import { Pagination } from './components/Pagination'
 import { SearchForm } from './components/SearchForm'
 import { ShowCard } from './components/ShowCard'
+import { ShowDialog } from './components/ShowDialog'
 import { ThemeToggle } from './components/ThemeToggle'
+import { MIN_LOADING_MS } from './loading'
 
 type Result = { kind: 'error'; error: unknown } | CatalogPage
-
-// TVmaze often answers a search in under 100 ms, too fast to notice the loading indicator.
-const MIN_SEARCH_LOADING_MS = 500
 
 /** An empty `query` means the plain catalog. */
 interface View {
@@ -28,6 +27,17 @@ function readViewFromUrl(): View {
   }
 }
 
+/** The history entry of an open show. The show is kept, so Forward and reload can open it again. */
+interface ShowEntry {
+  show: Show
+}
+
+function readShowFromHistory(): Show | null {
+  const state: unknown = window.history.state
+  const show = (state as Partial<ShowEntry> | null)?.show
+  return typeof show?.id === 'number' && typeof show.name === 'string' ? show : null
+}
+
 function viewToUrl({ query, page }: View): string {
   return query === '' ? `?page=${page}` : `?${new URLSearchParams({ q: query, page: String(page) })}`
 }
@@ -37,6 +47,8 @@ export function App() {
   const [searchText, setSearchText] = useState(query)
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<(View & { attempt: number; result: Result }) | null>(null)
+  const [selected, setSelected] = useState(readShowFromHistory)
+  const isClosingShow = useRef(false)
 
   // Ignore a result that belongs to another search or page, or to an earlier attempt.
   const result =
@@ -48,18 +60,34 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      isClosingShow.current = false
+      setSelected(readShowFromHistory())
       const view = readViewFromUrl()
+      // An open show has its own history entry with the same URL. Leaving it must not reset
+      // text typed in the search field.
+      if (view.query === query && view.page === page) return
       setView(view)
       setSearchText(view.query)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  }, [query, page])
+
+  useEffect(() => {
+    if (!selected) return
+    // Runs after the dialog is removed: until then the page behind it cannot take focus.
+    // The card is missing if Back went to another page, or if the dialog was opened by reload or Forward
+    // before the catalog loaded.
+    return () =>
+      document
+        .querySelector<HTMLElement>(`[data-show-id="${selected.id}"]`)
+        ?.focus({ preventScroll: true })
+  }, [selected])
 
   useEffect(() => {
     const controller = new AbortController()
     const minimumLoading =
-      query === '' ? null : new Promise((resolve) => setTimeout(resolve, MIN_SEARCH_LOADING_MS))
+      query === '' ? null : new Promise((resolve) => setTimeout(resolve, MIN_LOADING_MS))
     const finish = async (result: Result) => {
       await minimumLoading
       if (!controller.signal.aborted) setLoaded({ query, page, attempt, result })
@@ -77,6 +105,22 @@ export function App() {
     }
     setSearchText(next.query)
     window.scrollTo(0, 0)
+  }
+
+  function openShow(show: Show) {
+    // The extra history entry lets the browser's Back button close the dialog, and Forward reopen it.
+    const entry: ShowEntry = { show }
+    window.history.pushState(entry, '', window.location.href)
+    isClosingShow.current = false
+    setSelected(show)
+  }
+
+  function closeShow() {
+    // Going back is asynchronous, so a second request, for example a double click, could leave the catalog.
+    if (isClosingShow.current) return
+    isClosingShow.current = true
+    // The popstate listener removes the dialog.
+    window.history.back()
   }
 
   function search(nextQuery: string) {
@@ -119,6 +163,7 @@ export function App() {
               result={result}
               onRetry={() => setAttempt((value) => value + 1)}
               onBackToFirstPage={() => goTo({ query, page: 1 })}
+              onOpenShow={openShow}
             />
           ) : (
             <LoadingIndicator />
@@ -133,6 +178,7 @@ export function App() {
           </a>
         </footer>
       </div>
+      {selected && <ShowDialog key={selected.id} show={selected} onClose={closeShow} />}
     </div>
   )
 }
@@ -141,9 +187,10 @@ interface CatalogContentProps {
   result: Result
   onRetry: () => void
   onBackToFirstPage: () => void
+  onOpenShow: (show: Show) => void
 }
 
-function CatalogContent({ result, onRetry, onBackToFirstPage }: CatalogContentProps) {
+function CatalogContent({ result, onRetry, onBackToFirstPage, onOpenShow }: CatalogContentProps) {
   if (result.kind === 'error') return <ErrorMessage error={result.error} onRetry={onRetry} />
 
   if (result.kind === 'end') {
@@ -164,7 +211,7 @@ function CatalogContent({ result, onRetry, onBackToFirstPage }: CatalogContentPr
   return (
     <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {result.shows.map((show) => (
-        <ShowCard key={show.id} show={show} />
+        <ShowCard key={show.id} show={show} onOpen={onOpenShow} />
       ))}
     </ul>
   )

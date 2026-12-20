@@ -26,6 +26,25 @@ export interface Show {
   image: { medium: string; original: string } | null
 }
 
+interface Channel {
+  country: { name: string; timezone: string } | null
+}
+
+export interface ShowDetails extends Show {
+  type: string | null
+  language: string | null
+  status: string | null
+  ended: string | null
+  officialSite: string | null
+  /** A missing time is an empty string. */
+  schedule: { time: string; days: string[] }
+  network: Channel | null
+  /** The streaming service, for shows that are not on a TV network. */
+  webChannel: Channel | null
+  /** HTML. */
+  summary: string | null
+}
+
 export type CatalogPage = { kind: 'shows'; shows: Show[]; hasNext: boolean } | { kind: 'end' }
 
 export class HttpError extends Error {
@@ -87,6 +106,10 @@ export async function fetchCatalogPage(page: number, signal: AbortSignal): Promi
   const start = Math.floor((part * units) / PAGES_PER_BLOCK) * unitSize
   const end = Math.floor(((part + 1) * units) / PAGES_PER_BLOCK) * unitSize
   return { kind: 'shows', shows: shows.slice(start, end), hasNext: true }
+}
+
+export function fetchShowDetails(id: number, signal: AbortSignal): Promise<ShowDetails> {
+  return fetchJson<ShowDetails>(`${SHOWS_URL}/${id}`, signal)
 }
 
 /**

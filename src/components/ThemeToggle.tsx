@@ -42,7 +42,7 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={`Switch to ${nextTheme} theme`}
-      className="rounded-md bg-white p-2 text-slate-900 ring-1 ring-slate-500 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+      className="rounded-md bg-white p-2 text-slate-900 shadow-md hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
     >
       {/* The sun takes the text color: dark in the light theme, light in the dark theme. */}
       <svg

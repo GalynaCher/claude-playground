@@ -29,7 +29,7 @@ export function SearchForm({ text, onTextChange, onSearch, onClear }: SearchForm
         placeholder="Show name"
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
-        className="min-w-0 flex-1 basis-40 rounded-md bg-white px-3 py-2 text-slate-900 ring-1 ring-slate-500 placeholder:text-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
+        className="min-w-0 flex-1 basis-40 rounded-md bg-white px-3 py-2 text-slate-900 shadow-md placeholder:text-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
       />
       <button
         type="submit"
@@ -43,7 +43,7 @@ export function SearchForm({ text, onTextChange, onSearch, onClear }: SearchForm
           onClear()
           inputRef.current?.focus()
         }}
-        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-slate-900 ring-1 ring-slate-500 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-slate-900 shadow-md hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
       >
         Clear
       </button>
